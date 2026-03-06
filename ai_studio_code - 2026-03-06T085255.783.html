@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quick Screen Share</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #121212; color: white; padding: 20px; }
+        video { width: 90%; max-width: 800px; border: 2px solid #333; border-radius: 8px; margin-top: 20px; background: black; }
+        .btn { padding: 15px 30px; font-size: 18px; cursor: pointer; background: #007bff; color: white; border: none; border-radius: 5px; }
+        #link-section { margin: 20px; padding: 15px; background: #222; border-radius: 5px; display: none; word-break: break-all; }
+        a { color: #00d4ff; text-decoration: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <h1>Web Screen Share</h1>
+
+    <div id="setup-section">
+        <button id="start-btn" class="btn">Start Desktop Sharing</button>
+    </div>
+
+    <div id="link-section">
+        <p>Send this link to your phone:</p>
+        <a id="share-link" target="_blank"></a>
+    </div>
+
+    <div id="status">Connecting to network...</div>
+    
+    <video id="remote-video" autoplay playsinline controls></video>
+
+    <script>
+        const peer = new Peer(); // Create a PeerJS object
+        const startBtn = document.getElementById('start-btn');
+        const linkSection = document.getElementById('link-section');
+        const shareLink = document.getElementById('share-link');
+        const status = document.getElementById('status');
+        const remoteVideo = document.getElementById('remote-video');
+
+        let localStream;
+
+        // 1. GENERATE LINK FOR SENDER
+        peer.on('open', (id) => {
+            status.innerText = "Ready to connect.";
+            const url = new URL(window.location.href);
+            url.searchParams.set('remoteId', id);
+            shareLink.href = url.href;
+            shareLink.innerText = url.href;
+
+            // Check if we are the Receiver (Phone)
+            const remoteId = new URLSearchParams(window.location.search).get('remoteId');
+            if (remoteId) {
+                status.innerText = "Connecting to desktop...";
+                startBtn.style.display = 'none';
+                connectToPeer(remoteId);
+            }
+        });
+
+        // 2. SENDER LOGIC (Desktop)
+        startBtn.addEventListener('click', async () => {
+            try {
+                // Capture Screen
+                localStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: { cursor: "always" },
+                    audio: true
+                });
+                
+                status.innerText = "Sharing screen. Waiting for phone to open link...";
+                linkSection.style.display = "block";
+                
+                // Show local preview
+                remoteVideo.srcObject = localStream;
+
+                // When phone "calls", send the stream
+                peer.on('call', (call) => {
+                    call.answer(localStream);
+                    status.innerText = "Streaming to phone!";
+                });
+
+            } catch (err) {
+                console.error(err);
+                alert("Could not share screen: " + err.message);
+            }
+        });
+
+        // 3. RECEIVER LOGIC (Phone)
+        function connectToPeer(remoteId) {
+            // Phone calls the Desktop
+            const call = peer.call(remoteId, null); // Call without sending local video
+            
+            call.on('stream', (stream) => {
+                remoteVideo.srcObject = stream;
+                status.innerText = "Connected! Viewing desktop.";
+            });
+
+            call.on('error', (err) => {
+                status.innerText = "Connection failed: " + err.message;
+            });
+        }
+
+        // Handle errors
+        peer.on('error', (err) => {
+            console.error(err);
+            status.innerText = "Error: " + err.type;
+        });
+    </script>
+</body>
+</html>
